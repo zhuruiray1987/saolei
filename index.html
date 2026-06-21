@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>扫雷 · 小刘鸭的职场日常</title>
+<style>
+/* ============================================================
+   CSS Custom Properties & Theme
+   ============================================================ */
+:root {
+  --bg: #1a1a2e;
+  --surface: rgba(255,255,255,0.08);
+  --surface-hover: rgba(255,255,255,0.14);
+  --glass: rgba(255,255,255,0.06);
+  --glass-border: rgba(255,255,255,0.12);
+  --text: #e0e0e0;
+  --text-dim: #999;
+  --accent: #ff6b6b;
+  --accent2: #ffd93d;
+  --danger: #ff4757;
+  --safe: #2ed573;
+  --cell-size: min(38px, 10vw);
+  --gap: 3px;
+  --radius: 10px;
+
+  /* Classic minesweeper number colors */
+  --num1: #4a90ff;
+  --num2: #2ed573;
+  --num3: #ff6b6b;
+  --num4: #7c5ce7;
+  --num5: #ff8c42;
+  --num6: #00d2d3;
+  --num7: #222;
+  --num8: #999;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: var(--bg);
+  background-image:
+    radial-gradient(ellipse at 20% 20%, rgba(255,107,107,0.08) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 80%, rgba(78,205,196,0.06) 0%, transparent 50%);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  padding: 10px;
+}
+
+/* ============================================================
+   Game Container
+   ============================================================ */
+.game-wrapper {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ============================================================
+   Header / Status Bar
+   ============================================================ */
+.status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  padding: 10px 16px;
+  gap: 12px;
+}
+
+.stat-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.stat-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  min-width: 28px;
+  text-align: center;
+}
+
+.stat-icon { font-size: 20px; }
+
+/* ============================================================
+   Duck Emotion Display
+   ============================================================ */
+.duck-panel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  position: relative;
+}
+
+.duck-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 44px;
+  flex-shrink: 0;
+  background: rgba(255,255,255,0.04);
+  transition: transform 0.3s ease, background 0.3s ease;
+  position: relative;
+}
+
+.duck-avatar.state-idle    { background: rgba(255,217,61,0.12); }
+.duck-avatar.state-alert   { background: rgba(255,107,107,0.15); animation: shake 0.5s ease; }
+.duck-avatar.state-relief  { background: rgba(46,213,115,0.12); animation: wobble 0.6s ease; }
+.duck-avatar.state-dead    { background: rgba(0,0,0,0.3); animation: explode 0.5s ease; }
+
+.duck-emoji { transition: all 0.3s ease; }
+
+.bubble {
+  position: relative;
+  background: rgba(255,255,255,0.12);
+  border-radius: 14px;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.4;
+  max-width: 200px;
+  animation: fadeInUp 0.3s ease;
+}
+
+.bubble::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 8px solid transparent;
+  border-right-color: rgba(255,255,255,0.12);
+  border-left: 0;
+}
+
+/* ============================================================
+   Game Board
+   ============================================================ */
+.board-container {
+  display: flex;
+  justify-content: center;
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  padding: 12px;
+  touch-action: manipulation;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(9, var(--cell-size));
+  grid-template-rows: repeat(9, var(--cell-size));
+  gap: var(--gap);
+}
+
+/* ============================================================
+   Cells
+   ============================================================ */
+.cell {
+  width: var(--cell-size);
+  height: var(--cell-size);
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--cell-size) * 0.48);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.15s ease;
+  position: relative;
+}
+
+/* Unrevealed */
+.cell.hidden {
+  background: linear-gradient(135deg, rgba(46,213,115,0.25) 0%, rgba(46,213,115,0.10) 100%);
+  border: 1px solid rgba(46,213,115,0.2);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,0.08), 0 2px 4px rgba(0,0,0,0.2);
+}
+
+.cell.hidden:active {
+  transform: scale(0.92);
+  background: rgba(255,255,255,0.1);
+}
+
+/* Revealed */
+.cell.revealed {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.06);
+  cursor: default;
+}
+
+.cell.revealed.empty {
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.03);
+}
+
+/* Flagged */
+.cell.flagged {
+  background: linear-gradient(135deg, rgba(255,107,107,0.25) 0%, rgba(255,107,107,0.10) 100%);
+  border: 1px solid rgba(255,107,107,0.3);
+  font-size: calc(var(--cell-size) * 0.55);
+  animation: flagPop 0.2s ease;
+}
+
+/* Mine (revealed) */
+.cell.mine {
+  background: rgba(255,71,87,0.3) !important;
+  border: 1px solid rgba(255,71,87,0.5) !important;
+  animation: mineExplode 0.4s ease;
+  font-size: calc(var(--cell-size) * 0.55);
+}
+
+/* Number colors */
+.cell.num1  { color: var(--num1); }
+.cell.num2  { color: var(--num2); }
+.cell.num3  { color: var(--num3); }
+.cell.num4  { color: var(--num4); }
+.cell.num5  { color: var(--num5); }
+.cell.num6  { color: var(--num6); }
+.cell.num7  { color: var(--num7); }
+.cell.num8  { color: var(--num8); }
+
+/* Drift flash */
+.board-container.drift-flash {
+  background: rgba(255,71,87,0.2) !important;
+  transition: background 0.15s ease;
+}
+.board-container.drift-flash .cell.hidden {
+  background: rgba(255,71,87,0.45) !important;
+  border-color: rgba(255,71,87,0.6) !important;
+  transition: background 0.1s ease, border-color 0.1s ease;
+}
+
+/* Prevent scroll while interacting with board */
+.board-container.no-scroll {
+  overflow: hidden;
+  touch-action: none;
+}
+
+/* ============================================================
+   Controls
+   ============================================================ */
+.controls {
+  display: flex;
+  gap: 10px;
+}
+
+.btn {
+  flex: 1;
+  padding: 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+  font-family: inherit;
+}
+
+.btn:active {
+  transform: scale(0.96);
+  background: rgba(255,255,255,0.12);
+}
+
+.btn.primary {
+  background: rgba(255,107,107,0.2);
+  border-color: rgba(255,107,107,0.3);
+  color: var(--accent);
+}
+
+.btn.difficulty-select {
+  background: rgba(255,217,61,0.1);
+  border-color: rgba(255,217,61,0.2);
+  color: var(--accent2);
+  font-size: 12px;
+}
+
+/* ============================================================
+   Start Screen
+   ============================================================ */
+.start-screen {
+  text-align: center;
+  padding: 30px 20px;
+}
+
+.start-screen .title {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.start-screen .subtitle {
+  font-size: 14px;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+
+.start-screen .duck-hero {
+  font-size: 80px;
+  margin: 16px 0;
+  animation: float 3s ease-in-out infinite;
+}
+
+.diff-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.diff-btn {
+  padding: 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.diff-btn:active {
+  transform: scale(0.97);
+  background: rgba(255,255,255,0.1);
+}
+
+.diff-btn .diff-icon { font-size: 28px; }
+.diff-btn .diff-info { flex:1; }
+.diff-btn .diff-name { font-size: 16px; margin-bottom: 2px; }
+.diff-btn .diff-desc { font-size: 11px; color: var(--text-dim); }
+.diff-btn .diff-badge {
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  font-weight: 500;
+}
+.badge-easy { background: rgba(46,213,115,0.2); color: var(--safe); }
+.badge-hell { background: rgba(255,71,87,0.2); color: var(--danger); }
+
+/* ============================================================
+   Death Certificate Modal
+   ============================================================ */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  animation: fadeIn 0.3s ease;
+  padding: 20px;
+}
+
+.modal-card {
+  background: #1e1e2e;
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 16px;
+  padding: 24px;
+  max-width: 360px;
+  width: 100%;
+  text-align: center;
+  animation: slideUp 0.4s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.modal-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #ff4757, #ff6b6b, #ff4757);
+}
+
+.cert-header {
+  font-size: 11px;
+  color: var(--text-dim);
+  letter-spacing: 2px;
+  margin-bottom: 12px;
+  text-transform: uppercase;
+}
+
+.cert-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--danger);
+  margin-bottom: 4px;
+}
+
+.cert-duck {
+  font-size: 64px;
+  margin: 12px 0;
+}
+
+.cert-cause {
+  font-size: 14px;
+  color: var(--text);
+  background: rgba(255,255,255,0.06);
+  border-radius: 8px;
+  padding: 10px;
+  margin: 10px 0;
+  line-height: 1.5;
+}
+
+.cert-stats {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin: 12px 0;
+}
+
+.cert-stat {
+  text-align: center;
+}
+
+.cert-stat-val {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--accent2);
+}
+
+.cert-stat-label {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.cert-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.cert-actions .btn {
+  font-size: 13px;
+}
+
+/* Copy toast */
+.toast {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(46,213,115,0.9);
+  color: #fff;
+  padding: 10px 20px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  z-index: 200;
+  animation: toastIn 0.3s ease, toastOut 0.3s ease 1.5s forwards;
+  pointer-events: none;
+}
+
+/* Win screen */
+.win-title { color: var(--safe); }
+
+/* ============================================================
+   Easter Egg Toast
+   ============================================================ */
+.easter-egg {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(255,217,61,0.95);
+  color: #1a1a2e;
+  padding: 16px 28px;
+  border-radius: 16px;
+  font-size: 18px;
+  font-weight: 800;
+  z-index: 150;
+  animation: easterPop 2s ease forwards;
+  pointer-events: none;
+  text-align: center;
+}
+
+/* ============================================================
+   Animations
+   ============================================================ */
+@keyframes fadeIn      { from { opacity:0; } to { opacity:1; } }
+@keyframes fadeInUp    { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+@keyframes slideUp     { from { opacity:0; transform:translateY(30px); } to { opacity:1; transform:translateY(0); } }
+@keyframes float       { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-10px); } }
+@keyframes shake       { 0%,100% { transform:translateX(0); } 20% { transform:translateX(-4px); } 40% { transform:translateX(4px); } 60% { transform:translateX(-3px); } 80% { transform:translateX(3px); } }
+@keyframes wobble      { 0%,100% { transform:rotate(0); } 25% { transform:rotate(-8deg); } 75% { transform:rotate(8deg); } }
+@keyframes explode     { 0% { transform:scale(1); } 50% { transform:scale(1.3); } 100% { transform:scale(0.9); } }
+@keyframes flagPop     { 0% { transform:scale(0.8); } 50% { transform:scale(1.15); } 100% { transform:scale(1); } }
+@keyframes mineExplode { 0% { transform:scale(1); } 30% { transform:scale(1.25); } 100% { transform:scale(0.95); } }
+
+@keyframes toastIn     { from { opacity:0; transform:translateX(-50%) translateY(-20px); } to { opacity:1; transform:translateX(-50%) translateY(0); } }
+@keyframes toastOut    { from { opacity:1; transform:translateX(-50%) translateY(0); } to { opacity:0; transform:translateX(-50%) translateY(-20px); } }
+@keyframes easterPop   { 0% { opacity:0; transform:translate(-50%,-50%) scale(0.5); } 20% { opacity:1; transform:translate(-50%,-50%) scale(1.1); } 40% { transform:translate(-50%,-50%) scale(0.95); } 60% { transform:translate(-50%,-50%) scale(1.02); } 80% { transform:translate(-50%,-50%) scale(1); } 100% { opacity:0; transform:translate(-50%,-50%) scale(1); } }
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+@media (max-width: 360px) {
+  :root { --cell-size: 34px; --gap: 2px; }
+  .status-bar { padding: 8px 12px; }
+  .stat-value { font-size: 18px; }
+  .board-container { padding: 8px; }
+  .duck-avatar { width: 48px; height: 48px; font-size: 32px; }
+  .bubble { font-size: 12px; padding: 6px 10px; }
+}
+
+@media (min-width: 420px) {
+  :root { --cell-size: 40px; --gap: 4px; }
+}
+</style>
+</head>
+<body>
+
+<div class="game-wrapper" id="gameWrapper">
+  <!-- Dynamically rendered -->
+</div>
+
+<script>
+/* ============================================================
+   Minesweeper: Xiao Liu Duck Edition
+   ============================================================ */
+
+// ── Configuration ────────────────────────────────────────────
+const CONFIG = {
+  gridSize: 9,
+  difficulties: {
+    easy: {
+      label: '简单 · 摸鱼模式',
+      desc: '3颗雷，无漂移，轻松开局',
+      icon: '☕',
+      badge: '新手',
+      badgeClass: 'badge-easy',
+      mines: 3,
+      drift: false,
+      driftInterval: Infinity,
+    },
+    hell: {
+      label: '地狱 · 福报模式',
+      desc: '22颗雷，雷会漂移！有胆就来',
+      icon: '💀',
+      badge: '作死',
+      badgeClass: 'badge-hell',
+      mines: 22,
+      drift: true,
+      driftInterval: 10,
+    },
+  },
+};
+
+// ── Duck States ──────────────────────────────────────────────
+const DUCK_STATES = {
+  IDLE:   'idle',
+  ALERT:  'alert',
+  RELIEF: 'relief',
+  DEAD:   'dead',
+};
+
+const DUCK_ASSETS = {
+  [DUCK_STATES.IDLE]:   { emoji: '☕🦆', label: '摸鱼中' },
+  [DUCK_STATES.ALERT]:  { emoji: '😰🦆', label: '警觉' },
+  [DUCK_STATES.RELIEF]: { emoji: '😮‍💨🦆', label: '劫后余生' },
+  [DUCK_STATES.DEAD]:   { emoji: '💥🐦‍⬛', label: '原地升天' },
+};
+
+const BUBBLE_POOLS = {
+  [DUCK_STATES.IDLE]:   ['我就看看不动手', '这破班', '摸鱼真快乐', '带薪发呆中…', '什么时候下班啊'],
+  [DUCK_STATES.ALERT]:  ['危！快跑！', '周围全是坑', '这数字不对劲', '血压上来了', '感觉要凉'],
+  [DUCK_STATES.RELIEF]: ['吓死鸭了', '又苟住一劫', '差点当场去世', '活下来了…', '命真大'],
+  [DUCK_STATES.DEAD]:   ['下辈子不干啦！', '当场爆炸', '已去世，有事烧纸', '老板，我不行了', '这班不上也罢！'],
+};
+
+// ── Death Causes ─────────────────────────────────────────────
+const DEATH_CAUSES = [
+  '误触了老板凌晨2点的@全体成员',
+  '被HR发现上班时间玩扫雷',
+  '在周报里写了"工作不饱和"',
+  '回复了不该回复的"收到"',
+  '不小心把吐槽发到了公司大群',
+  '在会议上打开了不该打开的聊天记录',
+];
+
+// ── Share Templates ──────────────────────────────────────────
+const SHARE_TEMPLATES = [
+  '我在工位坚持了{steps}步就炸了，你敢来试试吗？',
+  '扫雷职场版：存活{steps}步后被优化，挑战一下？',
+  '同事都在摸鱼，我{steps}步就暴露了…来比惨！',
+];
+
+/* ============================================================
+   Game Engine Class
+   ============================================================ */
+class MinesweeperGame {
+  constructor() {
+    this.gridSize = CONFIG.gridSize;
+    this.board = [];           // [row][col] = { isMine, adjacentMines, revealed, flagged }
+    this.mineSet = new Set();  // "row,col" strings for quick lookup
+    this.steps = 0;
+    this.revealedCount = 0;
+    this.flaggedCount = 0;
+    this.totalMines = 0;
+    this.gameOver = false;
+    this.won = false;
+    this.started = false;
+    this.difficulty = null;
+    this.driftEnabled = false;
+    this.driftInterval = Infinity;
+    this.stepsUntilDrift = 0;
+    this.driftStopped = false;
+    this.duckState = DUCK_STATES.IDLE;
+    this.lastBubble = '';
+    this.idleTimer = null;
+    this.idleTimeout = 5000;
+    this.firstClickDone = false;
+
+    this.wrapper = document.getElementById('gameWrapper');
+    this.renderStartScreen();
+  }
+
+  // ── Board Initialization ──────────────────────────────────
+  initBoard(difficultyKey) {
+    const diff = CONFIG.difficulties[difficultyKey];
+    this.difficulty = difficultyKey;
+    this.totalMines = diff.mines;
+    this.driftEnabled = diff.drift;
+    this.driftInterval = diff.driftInterval;
+    this.stepsUntilDrift = diff.driftInterval;
+    this.driftStopped = false;
+
+    // Empty board
+    this.board = Array.from({ length: this.gridSize }, () =>
+      Array.from({ length: this.gridSize }, () => ({
+        isMine: false,
+        adjacentMines: 0,
+        revealed: false,
+        flagged: false,
+      }))
+    );
+    this.mineSet = new Set();
+    this.steps = 0;
+    this.revealedCount = 0;
+    this.flaggedCount = 0;
+    this.gameOver = false;
+    this.won = false;
+    this.started = true;
+    this.firstClickDone = false;
+    this.duckState = DUCK_STATES.IDLE;
+    this.lastBubble = '';
+
+    this.renderGameScreen();
+    this.updateStats();
+    this.setDuckState(DUCK_STATES.IDLE);
+    this.resetIdleTimer();
+  }
+
+  placeMines(excludeRow, excludeCol) {
+    // Exclude the first click cell and its neighbors to guarantee a good opening
+    const excluded = new Set();
+    excluded.add(`${excludeRow},${excludeCol}`);
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const r = excludeRow + dr;
+        const c = excludeCol + dc;
+        if (this.inBounds(r, c)) excluded.add(`${r},${c}`);
+      }
+    }
+
+    const candidates = [];
+    for (let r = 0; r < this.gridSize; r++) {
+      for (let c = 0; c < this.gridSize; c++) {
+        if (!excluded.has(`${r},${c}`)) candidates.push([r, c]);
+      }
+    }
+
+    // Shuffle and pick
+    this.shuffle(candidates);
+    this.mineSet.clear();
+    for (let i = 0; i < this.totalMines && i < candidates.length; i++) {
+      const [r, c] = candidates[i];
+      this.board[r][c].isMine = true;
+      this.mineSet.add(`${r},${c}`);
+    }
+
+    // Calculate adjacent counts
+    for (let r = 0; r < this.gridSize; r++) {
+      for (let c = 0; c < this.gridSize; c++) {
+        this.board[r][c].adjacentMines = this.countAdjacentMines(r, c);
+      }
+    }
+  }
+
+  countAdjacentMines(row, col) {
+    let count = 0;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const r = row + dr, c = col + dc;
+        if (this.inBounds(r, c) && this.board[r][c].isMine) count++;
+      }
+    }
+    return count;
+  }
+
+  // ── Cell Interaction ───────────────────────────────────────
+  reveal(row, col) {
+    if (this.gameOver) return;
+    const cell = this.board[row][col];
+    if (cell.revealed || cell.flagged) return;
+
+    // First click: place mines avoiding this cell
+    if (!this.firstClickDone) {
+      this.firstClickDone = true;
+      this.placeMines(row, col);
+    }
+
+    cell.revealed = true;
+
+    if (cell.isMine) {
+      // BOOM
+      this.revealAllMines(row, col);
+      this.endGame(false);
+      return;
+    }
+
+    this.revealedCount++;
+    this.steps++;
+
+    // Flood fill if zero adjacent mines
+    if (cell.adjacentMines === 0) {
+      this.floodFill(row, col);
+    }
+
+    this.updateStats();
+    this.checkWin();
+
+    if (!this.gameOver) {
+      // Duck state
+      if (cell.adjacentMines === 0) {
+        this.setDuckState(DUCK_STATES.RELIEF);
+      } else if (cell.adjacentMines >= 3) {
+        this.setDuckState(DUCK_STATES.ALERT);
+      }
+      this.resetIdleTimer();
+
+      // Drift check (only in hell mode after step count, and NOT after game ends)
+      if (this.driftEnabled && !this.driftStopped && !this.gameOver) {
+        this.stepsUntilDrift--;
+        if (this.stepsUntilDrift <= 0) {
+          this.performDrift();
+          this.stepsUntilDrift = this.driftInterval;
+        }
+      }
+    }
+
+    this.renderBoard();
+  }
+
+  floodFill(row, col) {
+    // BFS flood fill
+    const queue = [[row, col]];
+    const visited = new Set();
+    visited.add(`${row},${col}`);
+
+    while (queue.length > 0) {
+      const [r, c] = queue.shift();
+
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr, nc = c + dc;
+          const key = `${nr},${nc}`;
+          if (!this.inBounds(nr, nc) || visited.has(key)) continue;
+          visited.add(key);
+
+          const neighbor = this.board[nr][nc];
+          if (neighbor.revealed || neighbor.flagged || neighbor.isMine) continue;
+
+          neighbor.revealed = true;
+          this.revealedCount++;
+
+          if (neighbor.adjacentMines === 0) {
+            queue.push([nr, nc]);
+          }
+        }
+      }
+    }
+  }
+
+  toggleFlag(row, col) {
+    if (this.gameOver) return;
+    const cell = this.board[row][col];
+    if (cell.revealed) return;
+
+    cell.flagged = !cell.flagged;
+    this.flaggedCount += cell.flagged ? 1 : -1;
+    this.resetIdleTimer();
+    this.updateStats();
+    this.renderBoard();
+
+    // Haptic-like feedback: quick scale animation handled by CSS
+    if (cell.flagged && this.steps === 0) {
+      // First action counts as starting
+    }
+  }
+
+  quickReveal(row, col) {
+    // If revealed number cell: if adjacent flags match number, reveal remaining
+    if (this.gameOver) return;
+    const cell = this.board[row][col];
+    if (!cell.revealed || cell.isMine || cell.adjacentMines === 0) return;
+
+    let adjFlags = 0;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const r = row + dr, c = col + dc;
+        if (this.inBounds(r, c) && this.board[r][c].flagged) adjFlags++;
+      }
+    }
+
+    if (adjFlags === cell.adjacentMines) {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const r = row + dr, c = col + dc;
+          if (this.inBounds(r, c)) {
+            const n = this.board[r][c];
+            if (!n.revealed && !n.flagged) {
+              this.reveal(r, c);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // ── Mine Drift ────────────────────────────────────────────
+  performDrift() {
+    // Find eligible mines: unrevealed AND unflagged
+    const eligibleMines = [];
+    for (const key of this.mineSet) {
+      const [r, c] = key.split(',').map(Number);
+      const cell = this.board[r][c];
+      if (!cell.revealed && !cell.flagged) {
+        eligibleMines.push([r, c]);
+      }
+    }
+
+    if (eligibleMines.length === 0) return; // No mines to move
+
+    // Find eligible safe destinations: unrevealed, not mine, not flagged
+    const safeCells = [];
+    for (let r = 0; r < this.gridSize; r++) {
+      for (let c = 0; c < this.gridSize; c++) {
+        const cell = this.board[r][c];
+        if (!cell.revealed && !cell.flagged && !cell.isMine) {
+          safeCells.push([r, c]);
+        }
+      }
+    }
+
+    if (safeCells.length === 0) {
+      // No safe cells left - stop drifting
+      this.driftStopped = true;
+      this.showEasterEgg('🌟 天选打工人！所有安全格已找出，雷区停止漂移');
+      return;
+    }
+
+    // Pick random mine and random destination
+    const [srcR, srcC] = eligibleMines[Math.floor(Math.random() * eligibleMines.length)];
+    const [dstR, dstC] = safeCells[Math.floor(Math.random() * safeCells.length)];
+
+    // Move the mine
+    this.board[srcR][srcC].isMine = false;
+    this.mineSet.delete(`${srcR},${srcC}`);
+    this.board[dstR][dstC].isMine = true;
+    this.mineSet.add(`${dstR},${dstC}`);
+
+    // Recalculate adjacent counts for all neighbors of source and destination
+    const affected = new Set();
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const sr = srcR + dr, sc = srcC + dc;
+        if (this.inBounds(sr, sc)) affected.add(`${sr},${sc}`);
+        const dr2 = dstR + dr, dc2 = dstC + dc;
+        if (this.inBounds(dr2, dc2)) affected.add(`${dr2},${dc2}`);
+      }
+    }
+
+    for (const key of affected) {
+      const [r, c] = key.split(',').map(Number);
+      this.board[r][c].adjacentMines = this.countAdjacentMines(r, c);
+    }
+
+    // Flash animation - 0.2s
+    const boardContainer = document.getElementById('boardContainer');
+    if (boardContainer) {
+      boardContainer.classList.add('drift-flash');
+      setTimeout(() => boardContainer.classList.remove('drift-flash'), 200);
+    }
+
+    // Update displayed numbers on all revealed cells (numbers might have changed!)
+    this.renderBoard();
+
+    // Safety check: at least 1 safe unrevealed cell exists?
+    let safeUnrevealed = 0;
+    for (let r = 0; r < this.gridSize; r++) {
+      for (let c = 0; c < this.gridSize; c++) {
+        const cell = this.board[r][c];
+        if (!cell.revealed && !cell.isMine) safeUnrevealed++;
+      }
+    }
+    if (safeUnrevealed === 0) {
+      this.driftStopped = true;
+      this.showEasterEgg('🌟 天选打工人！所有安全格已找出，雷区停止漂移');
+    }
+
+    console.log(`[Drift] Mine moved from (${srcR},${srcC}) to (${dstR},${dstC})`);
+  }
+
+  // ── Game State ────────────────────────────────────────────
+  revealAllMines(hitRow, hitCol) {
+    for (const key of this.mineSet) {
+      const [r, c] = key.split(',').map(Number);
+      this.board[r][c].revealed = true;
+    }
+    // Mark the hit mine specially (handled in render)
+    this.hitMine = [hitRow, hitCol];
+  }
+
+  endGame(won) {
+    this.gameOver = true;
+    this.won = won;
+    this.clearIdleTimer();
+
+    if (won) {
+      this.setDuckState(DUCK_STATES.RELIEF);
+      this.renderBoard();
+      setTimeout(() => this.showWinScreen(), 400);
+    } else {
+      this.setDuckState(DUCK_STATES.DEAD);
+      this.renderBoard();
+      setTimeout(() => this.showDeathCertificate(), 600);
+    }
+  }
+
+  checkWin() {
+    const totalSafe = this.gridSize * this.gridSize - this.totalMines;
+    if (this.revealedCount >= totalSafe) {
+      this.endGame(true);
+    }
+  }
+
+  // ── Duck State Machine ─────────────────────────────────────
+  setDuckState(state) {
+    if (this.duckState === state && state !== DUCK_STATES.IDLE) return; // Don't repeat non-idle
+    this.duckState = state;
+
+    const avatar = document.querySelector('.duck-avatar');
+    const duckEmoji = document.querySelector('.duck-emoji');
+    const bubble = document.querySelector('.bubble');
+
+    if (avatar) {
+      avatar.className = 'duck-avatar state-' + state;
+    }
+    if (duckEmoji) {
+      duckEmoji.textContent = DUCK_ASSETS[state].emoji;
+    }
+
+    // Pick a bubble text different from last time
+    const pool = BUBBLE_POOLS[state];
+    let text;
+    if (pool.length === 1) {
+      text = pool[0];
+    } else {
+      const filtered = pool.filter(t => t !== this.lastBubble);
+      text = filtered[Math.floor(Math.random() * filtered.length)];
+    }
+    this.lastBubble = text;
+
+    if (bubble) {
+      bubble.textContent = text;
+      // Re-trigger animation
+      bubble.style.animation = 'none';
+      bubble.offsetHeight; // reflow
+      bubble.style.animation = 'fadeInUp 0.3s ease';
+    }
+  }
+
+  resetIdleTimer() {
+    this.clearIdleTimer();
+    this.idleTimer = setTimeout(() => {
+      if (!this.gameOver) {
+        this.setDuckState(DUCK_STATES.IDLE);
+      }
+    }, this.idleTimeout);
+  }
+
+  clearIdleTimer() {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+  }
+
+  // ── Stats ──────────────────────────────────────────────────
+  updateStats() {
+    const remainingMines = this.totalMines - this.flaggedCount;
+    const mineEl = document.getElementById('statMines');
+    const stepEl = document.getElementById('statSteps');
+    if (mineEl) mineEl.textContent = Math.max(0, remainingMines);
+    if (stepEl) stepEl.textContent = this.steps;
+  }
+
+  // ── Easter Egg ─────────────────────────────────────────────
+  showEasterEgg(msg) {
+    const el = document.createElement('div');
+    el.className = 'easter-egg';
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2200);
+  }
+
+  // ── Death Certificate ─────────────────────────────────────
+  showDeathCertificate() {
+    const cause = DEATH_CAUSES[Math.floor(Math.random() * DEATH_CAUSES.length)];
+    const shareTemplate = SHARE_TEMPLATES[Math.floor(Math.random() * SHARE_TEMPLATES.length)];
+    const shareText = shareTemplate.replace('{steps}', this.steps);
+    const gameUrl = window.location.href;
+
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.id = 'deathModal';
+    overlay.innerHTML = `
+      <div class="modal-card">
+        <div class="cert-header">🏥 职场死亡诊断书</div>
+        <div class="cert-title">💀 诊断结果：原地升天</div>
+        <div class="cert-duck">💥🐦‍⬛</div>
+        <div class="cert-cause">
+          <div style="font-size:11px;color:var(--text-dim);margin-bottom:4px;">死因鉴定</div>
+          « ${cause} »
+        </div>
+        <div class="cert-stats">
+          <div class="cert-stat">
+            <div class="cert-stat-val">${this.steps}</div>
+            <div class="cert-stat-label">存活步数</div>
+          </div>
+          <div class="cert-stat">
+            <div class="cert-stat-val">${this.difficulty === 'hell' ? '☠️' : '😅'}</div>
+            <div class="cert-stat-label">${CONFIG.difficulties[this.difficulty].label.split('·')[0].trim()}</div>
+          </div>
+        </div>
+        <div class="cert-actions">
+          <button class="btn" onclick="game.restart()">🔄 再来一局</button>
+          <button class="btn primary" onclick="game.copyShare('${this.escapeHTML(shareText)}')">
+            📤 发到群里吐槽
+          </button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    // Tap overlay background to close
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) overlay.remove();
+    });
+  }
+
+  showWinScreen() {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.id = 'winModal';
+    overlay.innerHTML = `
+      <div class="modal-card">
+        <div class="cert-header">🏆 奇迹发生了</div>
+        <div class="cert-title win-title">🎉 你活下来了！</div>
+        <div class="cert-duck">😮‍💨🦆</div>
+        <div class="cert-cause">
+          在这破职场里，你居然成功排查了所有地雷！<br>
+          这可能是本月唯一的好消息了…
+        </div>
+        <div class="cert-stats">
+          <div class="cert-stat">
+            <div class="cert-stat-val">${this.steps}</div>
+            <div class="cert-stat-label">总步数</div>
+          </div>
+          <div class="cert-stat">
+            <div class="cert-stat-val">${this.totalMines}</div>
+            <div class="cert-stat-label">地雷数</div>
+          </div>
+        </div>
+        <div class="cert-actions">
+          <button class="btn primary" onclick="game.restart()">🔄 挑战下一局</button>
+          <button class="btn" onclick="document.getElementById('winModal').remove()">✕ 关闭</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) overlay.remove();
+    });
+  }
+
+  // ── Share / Copy ──────────────────────────────────────────
+  async copyShare(shareText) {
+    const fullText = `${shareText} ${window.location.href}`;
+
+    let success = false;
+    try {
+      // Modern clipboard API
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(fullText);
+        success = true;
+      }
+    } catch (e) {
+      // Fallback
+    }
+
+    if (!success) {
+      // Fallback for older browsers / WeChat
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = fullText;
+        textarea.style.position = 'fixed';
+        textarea.style.left = '-9999px';
+        textarea.style.top = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        success = true;
+      } catch (e2) {
+        // Show manual copy prompt
+        alert('请长按复制以下文字分享：\n\n' + fullText);
+        return;
+      }
+    }
+
+    this.showToast('✅ 已复制！快去群里吐槽吧');
+  }
+
+  showToast(msg) {
+    const existing = document.querySelector('.toast');
+    if (existing) existing.remove();
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.textContent = msg;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 2000);
+  }
+
+  // ── Restart ────────────────────────────────────────────────
+  restart() {
+    // Clean up modals
+    document.getElementById('deathModal')?.remove();
+    document.getElementById('winModal')?.remove();
+    document.querySelector('.easter-egg')?.remove();
+    this.initBoard(this.difficulty);
+  }
+
+  // ── Rendering ─────────────────────────────────────────────
+  renderStartScreen() {
+    this.wrapper.innerHTML = `
+      <div class="start-screen">
+        <div class="duck-hero">☕🦆</div>
+        <div class="title">扫雷 · 职场版</div>
+        <div class="subtitle">小刘鸭的打工日常</div>
+        <div class="diff-buttons">
+          <button class="diff-btn" data-diff="easy">
+            <span class="diff-icon">☕</span>
+            <span class="diff-info">
+              <div class="diff-name">简单 · 摸鱼模式</div>
+              <div class="diff-desc">3颗雷 | 无漂移 | 轻松开局</div>
+            </span>
+            <span class="diff-badge badge-easy">新手</span>
+          </button>
+          <button class="diff-btn" data-diff="hell">
+            <span class="diff-icon">💀</span>
+            <span class="diff-info">
+              <div class="diff-name">地狱 · 福报模式</div>
+              <div class="diff-desc">22颗雷 | 雷会漂移 | 有胆就来</div>
+            </span>
+            <span class="diff-badge badge-hell">作死</span>
+          </button>
+        </div>
+        <div style="margin-top:20px;font-size:11px;color:var(--text-dim);">
+          长按格子插旗 🛌 | 点击格子翻开
+        </div>
+      </div>
+    `;
+
+    this.wrapper.querySelectorAll('.diff-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.initBoard(btn.dataset.diff);
+      });
+    });
+  }
+
+  renderGameScreen() {
+    this.wrapper.innerHTML = `
+      <div class="status-bar">
+        <div class="stat-item">
+          <span class="stat-icon">💣</span>
+          <span class="stat-value" id="statMines">${this.totalMines}</span>
+        </div>
+        <div class="stat-item" style="font-size:13px;color:var(--text-dim);">
+          ${CONFIG.difficulties[this.difficulty].icon} ${CONFIG.difficulties[this.difficulty].label.split('·')[0]}
+        </div>
+        <div class="stat-item">
+          <span class="stat-icon">👣</span>
+          <span class="stat-value" id="statSteps">0</span>
+          <span style="font-size:11px;color:var(--text-dim);">步</span>
+        </div>
+      </div>
+
+      <div class="duck-panel">
+        <div class="duck-avatar state-idle">
+          <span class="duck-emoji">☕🦆</span>
+        </div>
+        <div class="bubble">我就看看不动手</div>
+      </div>
+
+      <div class="board-container" id="boardContainer">
+        <div class="board" id="board"></div>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="btnRestart">🔄 重新开始</button>
+        <button class="btn difficulty-select" id="btnChangeDiff">📋 切换难度</button>
+      </div>
+    `;
+
+    // Board element
+    this.boardEl = document.getElementById('board');
+    this.renderBoard();
+
+    // Event listeners
+    document.getElementById('btnRestart').addEventListener('click', () => this.restart());
+    document.getElementById('btnChangeDiff').addEventListener('click', () => {
+      // Clean up
+      document.getElementById('deathModal')?.remove();
+      document.getElementById('winModal')?.remove();
+      this.renderStartScreen();
+    });
+
+    // Board-level touch/mouse handling
+    this.setupBoardEvents();
+  }
+
+  renderBoard() {
+    if (!this.boardEl) return;
+    this.boardEl.innerHTML = '';
+
+    for (let r = 0; r < this.gridSize; r++) {
+      for (let c = 0; c < this.gridSize; c++) {
+        const cell = this.board[r][c];
+        const div = document.createElement('div');
+        div.className = 'cell';
+        div.dataset.row = r;
+        div.dataset.col = c;
+
+        if (cell.revealed) {
+          div.classList.add('revealed');
+          if (cell.isMine) {
+            div.classList.add('mine');
+            div.textContent = '💣';
+          } else if (cell.adjacentMines === 0) {
+            div.classList.add('empty');
+          } else {
+            div.classList.add('num' + cell.adjacentMines);
+            div.textContent = cell.adjacentMines;
+          }
+        } else if (cell.flagged) {
+          div.classList.add('flagged');
+          div.textContent = '🛌';
+        } else {
+          div.classList.add('hidden');
+        }
+
+        this.boardEl.appendChild(div);
+      }
+    }
+  }
+
+  setupBoardEvents() {
+    const container = document.getElementById('boardContainer');
+    if (!container) return;
+
+    let longPressTimer = null;
+    let longPressTriggered = false;
+    let touchStartPos = null;
+    let touchMoved = false;
+
+    const getCell = (target) => {
+      const cell = target.closest('.cell');
+      if (!cell) return null;
+      const row = parseInt(cell.dataset.row);
+      const col = parseInt(cell.dataset.col);
+      if (isNaN(row) || isNaN(col)) return null;
+      return { row, col, cell };
+    };
+
+    // Prevent context menu on board
+    container.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+    });
+
+    // ── Touch Events ───────────────────────────────────────
+    container.addEventListener('touchstart', (e) => {
+      touchMoved = false;
+      longPressTriggered = false;
+      const touch = e.touches[0];
+      touchStartPos = { x: touch.clientX, y: touch.clientY };
+
+      const info = getCell(e.target);
+      if (!info) return;
+
+      longPressTimer = setTimeout(() => {
+        if (!touchMoved) {
+          longPressTriggered = true;
+          this.toggleFlag(info.row, info.col);
+          // Vibrate briefly if available
+          if (navigator.vibrate) navigator.vibrate(10);
+        }
+      }, 400);
+    }, { passive: false });
+
+    container.addEventListener('touchmove', (e) => {
+      if (!touchStartPos || !e.touches[0]) return;
+      const dx = e.touches[0].clientX - touchStartPos.x;
+      const dy = e.touches[0].clientY - touchStartPos.y;
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+        touchMoved = true;
+        if (longPressTimer) {
+          clearTimeout(longPressTimer);
+          longPressTimer = null;
+        }
+      }
+      // Prevent page scroll when interacting with board
+      e.preventDefault();
+    }, { passive: false });
+
+    container.addEventListener('touchend', (e) => {
+      if (longPressTimer) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+
+      if (touchMoved || longPressTriggered) return;
+
+      const info = getCell(e.target);
+      if (!info) return;
+
+      const cell = this.board[info.row][info.col];
+      if (cell.revealed) {
+        // Quick reveal on revealed number cells
+        this.quickReveal(info.row, info.col);
+      } else if (!cell.flagged) {
+        this.reveal(info.row, info.col);
+      }
+    });
+
+    // ── Mouse Events (Desktop) ──────────────────────────────
+    let mouseDownCell = null;
+    let mouseLongPressTimer = null;
+    let mouseLongPressTriggered = false;
+
+    container.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return; // Left click only
+      const info = getCell(e.target);
+      if (!info) return;
+      mouseDownCell = info;
+      mouseLongPressTriggered = false;
+
+      mouseLongPressTimer = setTimeout(() => {
+        mouseLongPressTriggered = true;
+        this.toggleFlag(info.row, info.col);
+      }, 400);
+    });
+
+    container.addEventListener('mousemove', (e) => {
+      if (mouseDownCell && mouseLongPressTimer) {
+        const current = getCell(e.target);
+        if (!current || current.row !== mouseDownCell.row || current.col !== mouseDownCell.col) {
+          clearTimeout(mouseLongPressTimer);
+          mouseLongPressTimer = null;
+        }
+      }
+    });
+
+    container.addEventListener('mouseup', (e) => {
+      if (mouseLongPressTimer) {
+        clearTimeout(mouseLongPressTimer);
+        mouseLongPressTimer = null;
+      }
+
+      if (mouseLongPressTriggered) return;
+
+      const info = getCell(e.target);
+      if (!info || !mouseDownCell) return;
+      if (info.row !== mouseDownCell.row || info.col !== mouseDownCell.col) return;
+
+      const cell = this.board[info.row][info.col];
+      if (cell.revealed) {
+        this.quickReveal(info.row, info.col);
+      } else if (!cell.flagged) {
+        this.reveal(info.row, info.col);
+      }
+
+      mouseDownCell = null;
+    });
+
+    container.addEventListener('mouseleave', () => {
+      if (mouseLongPressTimer) {
+        clearTimeout(mouseLongPressTimer);
+        mouseLongPressTimer = null;
+      }
+      mouseDownCell = null;
+    });
+
+    // Right-click flag (desktop)
+    container.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const info = getCell(e.target);
+      if (info) {
+        this.toggleFlag(info.row, info.col);
+      }
+    });
+  }
+
+  // ── Utilities ─────────────────────────────────────────────
+  inBounds(r, c) {
+    return r >= 0 && r < this.gridSize && c >= 0 && c < this.gridSize;
+  }
+
+  shuffle(arr) {
+    // Fisher-Yates shuffle
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  }
+
+  escapeHTML(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // ── Record game stats to localStorage ─────────────────────
+  recordGame() {
+    try {
+      const stats = JSON.parse(localStorage.getItem('minesweeper_stats') || '{}');
+      const key = this.difficulty;
+      if (!stats[key]) stats[key] = { played: 0, won: 0, steps: [] };
+      stats[key].played++;
+      if (this.won) stats[key].won++;
+      stats[key].steps.push(this.steps);
+      // Keep only last 50 step records
+      if (stats[key].steps.length > 50) stats[key].steps = stats[key].steps.slice(-50);
+      localStorage.setItem('minesweeper_stats', JSON.stringify(stats));
+    } catch (e) {
+      // localStorage might be full or disabled
+    }
+  }
+}
+
+/* ============================================================
+   Boot
+   ============================================================ */
+const game = new MinesweeperGame();
+
+// Override endGame to record stats
+const originalEndGame = game.endGame.bind(game);
+game.endGame = function(won) {
+  originalEndGame(won);
+  this.recordGame();
+};
+
+console.log('🦆 扫雷 · 小刘鸭职场版 已就绪');
+console.log('   - 长按0.4秒插旗 🛌');
+console.log('   - 点击翻开格子');
+console.log('   - 右键插旗 (桌面端)');
+console.log('   - 点击已翻开的数字可快速展开');
+</script>
+
+</body>
+</html>
